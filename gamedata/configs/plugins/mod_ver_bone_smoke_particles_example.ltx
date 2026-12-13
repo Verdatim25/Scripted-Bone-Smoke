@@ -1,0 +1,57 @@
+; example section (with description) for adding smoke particles
+; in ADDITION to these configs, you need to add motion marks (might change later to be in configs) to the hand animation. the motion marks have to be named as follows:
+; "play_smoke" to start smoke particles
+; "stop_smoke" to stop the smoke after it is finished playing
+; "end_smoke" to forcefully stop the smoke even if it is in the middle of playing
+
+[smoke_example]
+; label this section in the weapon's parent section (NOT hud section) under script_smoke_sections , the example for this can be seen in "mod_system_example_bone_smoke.ltx"
+
+anim_name = anm_shots.*
+; the anim in which you want the smoke to play on. The value itself is used in matching with the animation. [.*] means any character, any amount of times. 
+; Thus this smoke_example will play for any animation starting with [anm_shots]
+
+path = industrial_particles\weapon_smoke
+; the path to your smoke particles [.pe] or [.pg] file
+
+bone = casing
+; the bone on which you want the smoke particles to play from
+
+offset = 0, 0, 0
+; offset is the offset velocity of the smoke particles. though due to some weird engine things, i dont think this works
+
+offset_pos = 0, 0, 0
+; offset_pos is added to the bone pos of the bone value, relative to the anchor_bone. Basically shifting the pos of the smoke
+
+offset_rot = 0, 0, 0
+; offset_rot adds on top of the exisiting rotation of the anchor bone and is used for the smoke particles
+
+offset_anchor_bone = wpn_body
+; this anchor bone determines what the offset_rot is relative to
+
+use_anchor_rotation = true
+; this determines whether the smoke will inherit the anchor bone's rotation
+
+persistent = false
+; persistent dictates whether the smoke will stay after the animation ends
+
+chance = 1
+; chance dictates the chance that the smoke appears. 1 is 100%, 0 is 0%. 0.5 is 50%
+
+;;; alternative activation method, timers
+; instead of adding motion marks, you can also just put a delay here to determine when to start the smoke
+; second value determines whether speed affects the timing 
+; NOTE, adding these configs does not disable marks from working as well, they can both coexist and be used together, whichever you prefer.
+use_config_timing = true
+play_smoke = 4, true
+stop_smoke = 5, true
+end_smoke = 6, true
+
+; super simple example for minimalism and for testing, add this to any weapon section and it will play very subtle smoke on the casing bone if it exists
+[smoke_example2]
+anim_name = anm_shots.*
+path = industrial_particles\weapon_smoke
+bone = casing
+use_config_timing = true
+play_smoke = 0, true
+; short note, all smoke particles are destroyed at the start of a new animation, unless set to persistent, so there is no need to add stop_smoke in this case

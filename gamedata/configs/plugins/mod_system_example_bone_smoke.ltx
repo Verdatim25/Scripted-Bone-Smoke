@@ -1,0 +1,12 @@
+; example dltx file for ver_bone_smoke_particles
+; in ADDITION to these configs, you need to add motion marks (might change later to be in configs) to the hand animation. the motion marks have to be named as follows:
+; "play_smoke" to start smoke particles
+; "stop_smoke" to stop the smoke after it is finished playing
+; "end_smoke" to forcefully stop the smoke even if it is in the middle of playing
+
+![dummy_weapon_name]
+; to add scripted smoke, you need these values
+script_smoke = true
+script_smoke_sections = smoke_example
+; note, you can add more sections if you want more smoke per weapon, so like this for example (assuming the smoke sections exist)
+;script_smoke_sections = smoke_example, smoke_example2, smoke_example3 ...

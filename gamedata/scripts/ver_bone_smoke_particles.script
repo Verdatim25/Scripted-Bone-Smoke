@@ -2,14 +2,6 @@
 
 --[[
 
-values needed to be specified:
-
-script_smoke = true/false
-script_smoke_path = [path]
-script_smoke_bone = [bone_name]
-script_smoke_offset = [vector] (optional)
-script_smoke_persistent = true/false (if set to true then the smoke will only end on the stop_smoke or end_smoke marks instead of ending on every motion start)
-
 motion marks to include
 "play_smoke" to start smoke particles
 "stop_smoke" to stop the smoke after it is finished playing
@@ -22,7 +14,15 @@ local ini_smoke = ini_file("plugins\\ver_bone_smoke_particles.ltx")
 local current_animation = ""
 local current_weapon = ""
 local vs = ver_scripting_utils
-local add_text = vs.add_imgui_text
+local add_text = (vs and vs.add_imgui_text) or function() end
+local _debug_ = false
+local function printf(...)
+	if _debug_ then
+		_G.printf(...)
+	end
+end
+
+-- script name
 local sn = "ver_bone_smoke_particles"
 
 -- script accessible table to disable smoke for specific parent_sections
@@ -66,19 +66,26 @@ function init_smokes(wpn)
 				smoke_particle[id] = value
 			end
 			smoke_particle.smoke = particles_object(smoke_particle.path or "weapons\\generic_shoot_00")
-			smoke_particle.playing = false
+			smoke_particle.section = v
 			table.insert(smokes, smoke_particle)
 		end
 	end
 end
 
+-- not used just yet. still need to find a good solution for rotation values near pi and -pi. i have a small suspicion
+-- it might have something to do with quarternions
 local function lerp(s1, s2, f)
 	return (s1 * (1-f) + s2 * (f))
 end
 
 local tbl_rotations = {"x", "y", "z"}
 
-function calculate_pos(wpn, t)
+local function interpret_bool(str)
+	str = string.lower(str)
+	return (str == "true") or (str == "on") or (str == "active") or false
+end
+
+function calculate_transforms(wpn, t)
 	local script_smoke_bone = t.bone or "wpn_body"
 	local pos = wpn:bone_position(script_smoke_bone, true)
 	
@@ -89,18 +96,18 @@ function calculate_pos(wpn, t)
 	end
 	
 	add_text(sn .. get_new_id(), "pos is %s %s %s", pos.x, pos.y, pos.z)
-	local rot = wpn:bone_direction(t.offset_anchor_bone or "wpn_body", true)
+	local rot = (interpret_bool(t.use_anchor_rotation) and wpn:bone_direction(t.offset_anchor_bone or "wpn_body", true)) or "0, 0, 0"
 	add_text(sn .. get_new_id(), "rot is %s %s %s", rot.x, rot.y, rot.z)
 	local offset_pos = t.offset_pos or "0, 0, 0"
 	offset_pos = offset_pos and utils_data.string_to_vector(offset_pos)
 	--add_text(sn .. get_new_id(), "offset_pos is %s %s %s", offset_pos.x, offset_pos.y, offset_pos.z)
 	--add_text(sn .. get_new_id(), "matrix():setHPB(2, 0, 0).c is %s %s %s", matrix():setHPB(2, 0, 0).k.x, matrix():setHPB(2, 0, 0).k.y, matrix():setHPB(2, 0, 0).k.z)
 	local pi = math.pi
-	-- i hate linear algebra
-	-- basically the first matrix is the rotation matrix, while the second matrix is the translation vector
+	-- i hate linear algebra, thanks so much to lander on the anomaly discord for this short code snippet
+	-- basically the first matrix is the rotation vector, while the second matrix is the translation vector
 	-- we want the order to be translation * rotation, and for some reason in the engine the second argument is multiplied first.
 	-- so we need to put the translation matrix as the first argument instead to rotate it by the rot matrix.
-	-- also yeah multiplication isn't commutative, first thing you learn kind of but fuck is it confusing learning it with no prior knowledge
+	-- also yeah multiplication isn't commutative apparently
 	local new_offset_pos = matrix():mul(
 		matrix():setHPB(rot),
 		matrix():identity():translate(offset_pos)
@@ -118,9 +125,9 @@ function calculate_pos(wpn, t)
 	--offset_rot = offset_rot:hud_to_world_dir()
 	add_text(sn .. get_new_id(), "offset rot is %s %s %s", offset_rot.x, offset_rot.y, offset_rot.z)
 	rot = rot:add(offset_rot)
-	rot.x = math.abs(rot.x)
-	rot.y = math.abs(rot.y)
-	rot.z = math.abs(rot.z)
+	-- rot.x = math.abs(rot.x)
+	-- rot.y = math.abs(rot.y)
+	-- rot.z = math.abs(rot.z)
 	-- if the rotation is above pi, then wrap it around to -pi. if it is below -pi, then wrap it around to pi
 	-- for i = 1,3 do
 		-- local axis = tbl_rotations[i]
@@ -148,7 +155,6 @@ function play_smoke(wpn)
 		local smoke_path = t.path or "weapons\\generic_shoot_00"
 		if not t.smoke then
 			t.smoke = particles_object(smoke_path)
-			t.smoke:set_hud_mode(true)
 		end
 		local smoke = t.smoke
 		local chance = tonumber(t.chance) or 1
@@ -162,14 +168,13 @@ function play_smoke(wpn)
 				end
 			end
 			if result then
-				local pos, rot = calculate_pos(wpn, t)
+				local pos, rot = calculate_transforms(wpn, t)
 				if smoke:playing() then
 					smoke:stop()
 					printf("smoke_path is %s, smoke is already playing, stopping", smoke_path)
 				end
 				printf("smoke_path is %s, smoke is playing", smoke_path)
 				smoke:play_at_pos(pos)
-				t.playing = true
 				local offset = t.offset or "0, 0, 0"
 				offset = offset and utils_data.string_to_vector(offset)
 				smoke:set_direction(rot)
@@ -183,7 +188,7 @@ function update_smoke(wpn)
 	local sec = wpn:section()
 	for i,t in pairs(smokes) do
 		if t.smoke and t.smoke:playing() then
-			local pos, rot = calculate_pos(wpn, t)
+			local pos, rot = calculate_transforms(wpn, t)
 			local offset = t.offset or "0, 0, 0"
 			offset = offset and utils_data.string_to_vector(offset)
 			t.smoke:set_direction(rot)
@@ -194,7 +199,6 @@ end
 
 function stop_smoke(wpn, force)
 	for i,t in pairs(smokes) do
-		t.playing = false
 		if t.smoke then
 			if force then
 				t.smoke:stop()
@@ -230,31 +234,49 @@ function actor_on_hud_animation_play(anm_table, wpn)
 	end
 	for i,t in pairs(smokes) do
 		if t.smoke and t.smoke:playing() and not t.persistent then
-			t.playing = false
-			t.smoke:stop()
+			t.smoke:stop_deffered()
+		end
+		if interpret_bool(t.use_config_timing) then
+			local marks = {"play_smoke", "stop_smoke", "end_smoke"}
+			-- first, remove all existing time events for this gun (for the scenario where the animation is cancelled)
+			for i,v in pairs(marks) do
+				RemoveTimeEvent(sn .. t.section, v)
+			end
+			-- then start new ones if the name matches
+			local result = false
+			local anims = str_explode(t.anim_name or "random string that will never match probably", ",")
+			for i,v in pairs(anims) do
+				if current_animation:match(v) then
+					result = true
+					break
+				end
+			end
+			if result then
+				for i,v in pairs(marks) do
+					local key = t[v]
+					if key then
+						local configs = str_explode(key or "", ",")
+						local timing = configs[1]
+						local use_speed = configs[2]
+						if use_speed then timing = timing / anm_table.speed end
+						CreateTimeEvent((sn .. t.section), v, timing*1000, function(id) 
+							local wpn = get_object_by_id(id)
+							if wpn then
+								actor_on_hud_animation_mark(0, v, wpn, db.actor)
+							end
+						end, wpn:id())
+					end
+				end
+			end
 		end
 	end
 end
+-- woooooo an "end" slide baby, sorry not sorry, lua doesn't have a continue keyword, and luaJIT's continue keyword is cursed
 
 function actor_on_update()
 	local wpn = db.actor:active_item()
 	if (not wpn) or (not ini_sys:r_bool_ex(wpn:section(), "script_smoke")) then return end
 	update_smoke(wpn)
-	if (smoke) and (not smoke:playing()) then
-		playing = false
-	end
-	for i,t in pairs(smokes) do
-		if (t.smoke) and (not t.smoke:playing()) then
-			t.playing = false
-		end
-	end
-	--local rot = wpn:bone_direction("wpn_body", true)
-	--news_manager.send_tip(db.actor, string.format("wpn_body direction is %s %s %s", rot.x, rot.y, rot.z), nil, nil, 10000)
-	local test = matrix():mul(
-		matrix():setHPB(vector():set(math.pi, 0, 0)),
-		matrix():identity():translate(vector():set(1, 0, 0))
-	).c
-	add_text(sn .. "matrix test", "result is %s %s %s", test.x, test.y, test.z)
 end
 
 function on_game_start()
