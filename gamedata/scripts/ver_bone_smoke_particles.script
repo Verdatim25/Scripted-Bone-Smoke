@@ -41,7 +41,7 @@ end
 
 function check_validity(sec)
 	local parent_sec = ini_sys:r_string_ex(sec, "parent_section") or sec
-	if ini_sys:r_bool_ex(sec, "script_smoke") and script_active and (not script_disabled_sections[parent_sec]) then
+	if ini_sys:r_bool_ex(parent_sec, "script_smoke") and script_active and (not script_disabled_sections[parent_sec]) then
 		return true
 	else
 		return false
@@ -233,7 +233,7 @@ function actor_on_hud_animation_play(anm_table, wpn)
 		init_smokes(wpn)
 	end
 	for i,t in pairs(smokes) do
-		if t.smoke and t.smoke:playing() and not t.persistent then
+		if t.smoke and t.smoke:playing() and not interpret_bool(t.persistent) then
 			t.smoke:stop_deffered()
 		end
 		if interpret_bool(t.use_config_timing) then
@@ -256,15 +256,17 @@ function actor_on_hud_animation_play(anm_table, wpn)
 					local key = t[v]
 					if key then
 						local configs = str_explode(key or "", ",")
-						local timing = configs[1]
-						local use_speed = configs[2]
+						local timing = tonumber(configs[1])
+						local use_speed = interpret_bool(configs[2])
 						if use_speed then timing = timing / anm_table.speed end
-						CreateTimeEvent((sn .. t.section), v, timing*1000, function(id) 
-							local wpn = get_object_by_id(id)
-							if wpn then
-								actor_on_hud_animation_mark(0, v, wpn, db.actor)
-							end
-						end, wpn:id())
+						if type(timing) == "number" then
+							CreateTimeEvent((sn .. t.section), v, timing*1000, function(id)
+								local obj = get_object_by_id(id)
+								if obj then
+									actor_on_hud_animation_mark(0, v, obj, db.actor)
+								end
+							end, wpn:id())
+						end
 					end
 				end
 			end
