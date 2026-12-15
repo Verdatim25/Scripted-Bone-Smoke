@@ -258,7 +258,7 @@ function actor_on_hud_animation_play(anm_table, wpn)
 						local configs = str_explode(key or "", ",")
 						local timing = tonumber(configs[1])
 						local use_speed = interpret_bool(configs[2])
-						if use_speed then timing = timing / anm_table.speed end
+						if use_speed then timing = timing / (anm_table.anm_speed or 1) end
 						if type(timing) == "number" then
 							CreateTimeEvent((sn .. t.section), v, timing*1000, function(id)
 								local obj = get_object_by_id(id)
